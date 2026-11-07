@@ -254,6 +254,7 @@ def update_task(
     priority: str,
     due_date: str,
     assigned_to_id: int | None,
+    completed_at: datetime | None = None,
     user_id: int | None = None,
 ):
     task = get_task_by_id(db, task_id)
@@ -262,7 +263,9 @@ def update_task(
         return None
 
     if status == "Completed":
-        if task.status != "Completed" or task.completed_at is None:
+        if completed_at is not None:
+            task.completed_at = completed_at
+        elif task.status != "Completed" or task.completed_at is None:
             task.completed_at = func.now()
     else:
         task.completed_at = None

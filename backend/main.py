@@ -1,3 +1,4 @@
+from datetime import datetime
 from pathlib import Path
 import shutil
 
@@ -44,6 +45,7 @@ class TaskCreate(BaseModel):
     status: str = "Not Started"
     priority: str = "Medium"
     due_date: str = ""
+    completed_at: datetime | None = None
     assigned_to_id: int | None = None
     created_by_id: int | None = None
 
@@ -231,6 +233,7 @@ def update_task(
         priority=payload.priority,
         due_date=payload.due_date,
         assigned_to_id=payload.assigned_to_id,
+        completed_at=payload.completed_at,
         user_id=current_user["user_id"],
     )
 

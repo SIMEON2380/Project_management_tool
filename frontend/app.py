@@ -622,6 +622,14 @@ def kanban_page():
                                 key=f"edit_due_date_{task_id}",
                             )
 
+                            new_completed_date = None
+                            if task.get("status") == "Completed":
+                                new_completed_date = st.date_input(
+                                    "Completed Date",
+                                    value=safe_due_date(task.get("completed_at")),
+                                    key=f"edit_completed_date_{task_id}",
+                                )
+
                             if st.button("Save", key=f"save_edit_{task_id}"):
                                 payload = {
                                     "title": new_title,
@@ -630,6 +638,11 @@ def kanban_page():
                                     "priority": new_priority,
                                     "due_date": new_due_date.strftime("%Y-%m-%d"),
                                     "assigned_to_id": task.get("assigned_to_id"),
+                                    "completed_at": (
+                                        f"{new_completed_date.isoformat()}T00:00:00"
+                                        if new_completed_date is not None
+                                        else None
+                                    ),
                                 }
 
                                 response = api_put(f"/tasks/{task_id}", payload)
