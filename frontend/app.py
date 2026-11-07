@@ -576,6 +576,21 @@ def kanban_page():
 
                     st.caption(f"📅 {task.get('due_date', '')}")
 
+                    if status == "Completed":
+                        completed_at = task.get("completed_at")
+                        if completed_at:
+                            completed_date = pd.to_datetime(
+                                completed_at, utc=True, errors="coerce"
+                            )
+                            if pd.notna(completed_date):
+                                st.caption(
+                                    f"✅ Completed on {completed_date.strftime('%Y-%m-%d')}"
+                                )
+                            else:
+                                st.caption("✅ Completion date unavailable")
+                        else:
+                            st.caption("✅ Completion date not recorded")
+
                     col_edit, col_delete = st.columns(2)
 
                     with col_edit:

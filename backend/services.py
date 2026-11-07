@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, or_
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
 from . import models
@@ -190,8 +190,10 @@ def get_tasks(
         query = query.filter(
             or_(
                 models.Task.status != "Completed",
-                models.Task.completed_at.is_(None),
-                models.Task.completed_at >= cutoff,
+                and_(
+                    models.Task.completed_at.isnot(None),
+                    models.Task.completed_at >= cutoff,
+                ),
             )
         )
 
