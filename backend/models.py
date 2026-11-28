@@ -1,4 +1,13 @@
-from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import (
+    JSON,
+    Column,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.sql import func
 
 from .db import Base
@@ -60,3 +69,30 @@ class AuditLog(Base):
     action = Column(String, nullable=False)
     details = Column(Text)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class PersonalDevelopmentPlan(Base):
+    """One private annual self-development plan for each user and year."""
+
+    __tablename__ = "personal_development_plans"
+    __table_args__ = (
+        UniqueConstraint("owner_id", "year", name="uq_personal_plan_owner_year"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    owner_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    year = Column(Integer, nullable=False)
+    theme = Column(String, nullable=False)
+    subtitle = Column(String, default="")
+    scripture_reference = Column(String, default="")
+    scripture_text = Column(Text, default="")
+    purpose = Column(Text, default="")
+    vision = Column(Text, default="")
+    action_steps = Column(JSON, nullable=False, default=list)
+    desired_outcome = Column(Text, default="")
+    months = Column(JSON, nullable=False, default=list)
+    book_log = Column(JSON, nullable=False, default=list)
+    quarterly_reflections = Column(JSON, nullable=False, default=list)
+    goals = Column(JSON, nullable=False, default=list)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), nullable=True)

@@ -548,3 +548,94 @@ def get_dashboard_stats(db: Session):
             for item in workload
         ],
     }
+
+
+# =========================
+# PERSONAL DEVELOPMENT PLANS
+# =========================
+def get_personal_development_plans(db: Session, owner_id: int):
+    return (
+        db.query(models.PersonalDevelopmentPlan)
+        .filter(models.PersonalDevelopmentPlan.owner_id == owner_id)
+        .order_by(models.PersonalDevelopmentPlan.year.desc())
+        .all()
+    )
+
+
+def get_personal_development_plan(db: Session, plan_id: int, owner_id: int):
+    return (
+        db.query(models.PersonalDevelopmentPlan)
+        .filter(
+            models.PersonalDevelopmentPlan.id == plan_id,
+            models.PersonalDevelopmentPlan.owner_id == owner_id,
+        )
+        .first()
+    )
+
+
+def create_personal_development_plan(
+    db: Session,
+    owner_id: int,
+    plan_data: dict,
+):
+    existing = (
+        db.query(models.PersonalDevelopmentPlan)
+        .filter(
+            models.PersonalDevelopmentPlan.owner_id == owner_id,
+            models.PersonalDevelopmentPlan.year == plan_data["year"],
+        )
+        .first()
+    )
+    if existing:
+        return None
+
+    plan = models.PersonalDevelopmentPlan(owner_id=owner_id, **plan_data)
+    db.add(plan)
+    db.commit()
+    db.refresh(plan)
+
+    create_audit_log(
+        db=db,
+        user_id=owner_id,
+        action="PERSONAL_DEVELOPMENT_PLAN_CREATED",
+        details=f"Personal development plan created for {plan.year}: {plan.theme}",
+    )
+    return plan
+
+
+def update_personal_development_plan(
+    db: Session,
+    plan_id: int,
+    owner_id: int,
+    plan_data: dict,
+):
+    plan = get_personal_development_plan(db, plan_id, owner_id)
+    if not plan:
+        return None
+
+    duplicate_year = (
+        db.query(models.PersonalDevelopmentPlan)
+        .filter(
+            models.PersonalDevelopmentPlan.owner_id == owner_id,
+            models.PersonalDevelopmentPlan.year == plan_data["year"],
+            models.PersonalDevelopmentPlan.id != plan_id,
+        )
+        .first()
+    )
+    if duplicate_year:
+        return None
+
+    for field, value in plan_data.items():
+        setattr(plan, field, value)
+    plan.updated_at = func.now()
+
+    db.commit()
+    db.refresh(plan)
+
+    create_audit_log(
+        db=db,
+        user_id=owner_id,
+        action="PERSONAL_DEVELOPMENT_PLAN_UPDATED",
+        details=f"Personal development plan updated for {plan.year}: {plan.theme}",
+    )
+    return plan

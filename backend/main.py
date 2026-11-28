@@ -3,7 +3,7 @@ from pathlib import Path
 import shutil
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from . import services
@@ -59,6 +59,22 @@ class CommentCreate(BaseModel):
     task_id: int
     user_id: int
     comment: str
+
+
+class PersonalDevelopmentPlanPayload(BaseModel):
+    year: int
+    theme: str
+    subtitle: str = ""
+    scripture_reference: str = ""
+    scripture_text: str = ""
+    purpose: str = ""
+    vision: str = ""
+    action_steps: list[str] = Field(default_factory=list)
+    desired_outcome: str = ""
+    months: list[dict] = Field(default_factory=list)
+    book_log: list[dict] = Field(default_factory=list)
+    quarterly_reflections: list[dict] = Field(default_factory=list)
+    goals: list[dict] = Field(default_factory=list)
 
 
 # =========================
@@ -442,8 +458,85 @@ def get_audit_logs(
 
 
 # =========================
+# PERSONAL DEVELOPMENT
+# =========================
+@app.get("/personal-development/plans")
+def list_personal_development_plans(
+    current_user: dict = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    plans = services.get_personal_development_plans(
+        db=db,
+        owner_id=current_user["user_id"],
+    )
+    return [personal_development_plan_response(plan) for plan in plans]
+
+
+@app.post("/personal-development/plans")
+def create_personal_development_plan(
+    payload: PersonalDevelopmentPlanPayload,
+    current_user: dict = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    plan = services.create_personal_development_plan(
+        db=db,
+        owner_id=current_user["user_id"],
+        plan_data=payload.dict(),
+    )
+    if not plan:
+        raise HTTPException(
+            status_code=409,
+            detail="A personal development plan already exists for that year.",
+        )
+    return personal_development_plan_response(plan)
+
+
+@app.put("/personal-development/plans/{plan_id}")
+def update_personal_development_plan(
+    plan_id: int,
+    payload: PersonalDevelopmentPlanPayload,
+    current_user: dict = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    plan = services.update_personal_development_plan(
+        db=db,
+        plan_id=plan_id,
+        owner_id=current_user["user_id"],
+        plan_data=payload.dict(),
+    )
+    if not plan:
+        raise HTTPException(
+            status_code=404,
+            detail="Plan not found, or another plan already uses that year.",
+        )
+    return personal_development_plan_response(plan)
+
+
+# =========================
 # RESPONSE HELPERS
 # =========================
+def personal_development_plan_response(plan):
+    return {
+        "id": plan.id,
+        "owner_id": plan.owner_id,
+        "year": plan.year,
+        "theme": plan.theme,
+        "subtitle": plan.subtitle or "",
+        "scripture_reference": plan.scripture_reference or "",
+        "scripture_text": plan.scripture_text or "",
+        "purpose": plan.purpose or "",
+        "vision": plan.vision or "",
+        "action_steps": plan.action_steps or [],
+        "desired_outcome": plan.desired_outcome or "",
+        "months": plan.months or [],
+        "book_log": plan.book_log or [],
+        "quarterly_reflections": plan.quarterly_reflections or [],
+        "goals": plan.goals or [],
+        "created_at": str(plan.created_at) if plan.created_at else None,
+        "updated_at": str(plan.updated_at) if plan.updated_at else None,
+    }
+
+
 def task_response(task, db: Session):
     assigned_to_name = None
     created_by_name = None

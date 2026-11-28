@@ -27,8 +27,7 @@ def ensure_task_completion_tracking():
             connection.execute(text("ALTER TABLE tasks ADD COLUMN completed_at DATETIME"))
 
         # Existing completed tasks use their last known update time as the best
-        # available completion date. This keeps their history while allowing
-        # the board to hide older items.
+        # available completion date. This preserves history for the board's archive rule.
         connection.execute(
             text(
                 "UPDATE tasks "
