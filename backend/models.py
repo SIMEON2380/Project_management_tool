@@ -1,4 +1,5 @@
 from sqlalchemy import (
+    Boolean,
     JSON,
     Column,
     DateTime,
@@ -94,5 +95,23 @@ class PersonalDevelopmentPlan(Base):
     book_log = Column(JSON, nullable=False, default=list)
     quarterly_reflections = Column(JSON, nullable=False, default=list)
     goals = Column(JSON, nullable=False, default=list)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class BookQuote(Base):
+    """A private quote saved by a user from a book they are reading."""
+
+    __tablename__ = "book_quotes"
+
+    id = Column(Integer, primary_key=True, index=True)
+    owner_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    quote = Column(Text, nullable=False)
+    book_title = Column(String, nullable=False)
+    author = Column(String, default="")
+    page_number = Column(String, default="")
+    tags = Column(JSON, nullable=False, default=list)
+    reflection = Column(Text, default="")
+    is_favorite = Column(Boolean, nullable=False, default=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), nullable=True)

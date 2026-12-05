@@ -1,5 +1,6 @@
 from datetime import date, datetime
 from html import escape
+import random
 from uuid import uuid4
 
 import pandas as pd
@@ -96,6 +97,45 @@ st.markdown(
         border-left: 3px solid rgba(128, 128, 128, 0.5);
         padding-left: 0.6rem;
         margin-bottom: 0.6rem;
+    }
+
+    .floating-quote-card {
+        position: fixed;
+        right: 1.1rem;
+        bottom: 1.1rem;
+        z-index: 1000;
+        width: min(350px, 32vw);
+        max-height: 35vh;
+        overflow: auto;
+        padding: 1rem 1.1rem;
+        border: 1px solid rgba(148, 163, 184, 0.45);
+        border-left: 4px solid #a78bfa;
+        border-radius: 0.8rem;
+        background: rgba(23, 26, 34, 0.97);
+        color: #f8fafc;
+        box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+        backdrop-filter: blur(8px);
+    }
+
+    .floating-quote-text {
+        font-size: 0.98rem;
+        line-height: 1.45;
+        font-style: italic;
+        white-space: pre-wrap;
+    }
+
+    .floating-quote-source {
+        margin-top: 0.65rem;
+        font-size: 0.78rem;
+        opacity: 0.78;
+    }
+
+    @media (max-width: 800px) {
+        .floating-quote-card {
+            position: static;
+            width: auto;
+            margin: 0.75rem 0;
+        }
     }
 
     div.stButton > button,
@@ -249,6 +289,62 @@ def get_personal_development_plans():
     if response and response.status_code == 200:
         return response.json()
     return []
+
+
+def get_book_quotes():
+    response = api_get("/book-quotes")
+    if response and response.status_code == 200:
+        return response.json()
+    return []
+
+
+def book_quote_payload(quote):
+    return {
+        "quote": quote.get("quote", "").strip(),
+        "book_title": quote.get("book_title", "").strip(),
+        "author": quote.get("author", "").strip(),
+        "page_number": quote.get("page_number", "").strip(),
+        "tags": [tag.strip() for tag in quote.get("tags", []) if tag.strip()],
+        "reflection": quote.get("reflection", "").strip(),
+        "is_favorite": bool(quote.get("is_favorite", False)),
+    }
+
+
+def save_book_quote(quote, success_message):
+    response = api_put(
+        f"/book-quotes/{quote['id']}",
+        book_quote_payload(quote),
+    )
+    if response and response.status_code == 200:
+        st.success(success_message)
+        st.rerun()
+    else:
+        error = response.text if response else "No response from API"
+        st.error(f"Could not save the quote: {error}")
+
+
+def render_floating_quote(quote):
+    if not quote:
+        return
+
+    quote_text = escape(str(quote.get("quote", "")))
+    book_title = escape(str(quote.get("book_title", "")))
+    author = escape(str(quote.get("author", "")))
+    page_number = escape(str(quote.get("page_number", "")))
+    source_parts = [part for part in (book_title, author) if part]
+    if page_number:
+        source_parts.append(f"p. {page_number}")
+    source = " · ".join(source_parts)
+
+    st.markdown(
+        f"""
+        <div class="floating-quote-card">
+            <div class="floating-quote-text">“{quote_text}”</div>
+            <div class="floating-quote-source">{source}</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
 
 def personal_development_payload(plan):
@@ -569,6 +665,12 @@ def build_blank_year_plan(year, theme, subtitle, scripture_reference, scripture_
 
 def sidebar():
     user = st.session_state.user or {}
+    user_id = user.get("id")
+    st.session_state.setdefault("quote_spotlight_visible", True)
+    if st.session_state.get("quote_spotlight_owner_id") != user_id:
+        st.session_state.quote_spotlight_owner_id = user_id
+        st.session_state.quote_spotlight_id = None
+        st.session_state.quote_spotlight_visible = True
 
     with st.sidebar:
         st.success(f"Logged in as {user.get('full_name', 'User')}")
@@ -587,12 +689,19 @@ def sidebar():
             "Kanban Board",
             "Create Task",
             "Personal Development",
+            "Book Quotes",
             "User Management",
             "Audit Logs",
         ]
 
         if user.get("role") != "admin":
-            pages = ["Dashboard", "Kanban Board", "Create Task", "Personal Development"]
+            pages = [
+                "Dashboard",
+                "Kanban Board",
+                "Create Task",
+                "Personal Development",
+                "Book Quotes",
+            ]
 
         page = st.radio(
             "",
@@ -603,6 +712,42 @@ def sidebar():
         )
 
         st.session_state.page = page
+
+        st.divider()
+        st.markdown("**Quote spotlight**")
+        quotes = get_book_quotes()
+        quote_ids = {int(quote["id"]) for quote in quotes}
+        selected_quote_id = st.session_state.get("quote_spotlight_id")
+        if selected_quote_id not in quote_ids and quotes:
+            selected_quote_id = random.choice(quotes)["id"]
+            st.session_state.quote_spotlight_id = selected_quote_id
+
+        if quotes:
+            if st.button("Show another quote", key="show_another_spotlight_quote"):
+                other_quotes = [
+                    quote for quote in quotes
+                    if int(quote["id"]) != int(selected_quote_id)
+                ]
+                next_quote = random.choice(other_quotes or quotes)
+                st.session_state.quote_spotlight_id = int(next_quote["id"])
+                st.rerun()
+
+            spotlight_visible = st.session_state.get("quote_spotlight_visible", True)
+            button_label = "Hide floating quote" if spotlight_visible else "Show floating quote"
+            if st.button(button_label, key="toggle_quote_spotlight"):
+                st.session_state.quote_spotlight_visible = not spotlight_visible
+                st.rerun()
+        else:
+            st.caption("Save a book quote and one can appear here across the app.")
+
+    selected_quote = next(
+        (
+            quote for quote in quotes
+            if int(quote["id"]) == int(st.session_state.get("quote_spotlight_id") or -1)
+        ),
+        None,
+    )
+    return selected_quote if st.session_state.get("quote_spotlight_visible", True) else None
 
 
 def dashboard_card(title, value):
@@ -1620,6 +1765,262 @@ def personal_development_page():
                     save_personal_development_plan(plan, "Life goal saved.")
 
 
+def book_quotes_page():
+    st.subheader("Book Quotes")
+    st.caption(
+        "Save passages that stay with you, note where they came from, and record how you want to apply them."
+    )
+
+    plans = get_personal_development_plans()
+    reading_list_books = sorted(
+        {
+            str(book.get("title", "")).strip()
+            for plan in plans
+            for book in (plan.get("book_log") or [])
+            if str(book.get("title", "")).strip()
+        },
+        key=str.casefold,
+    )
+    quotes = get_book_quotes()
+
+    with st.expander("Save a quote", expanded=not quotes):
+        with st.form("create_book_quote_form"):
+            manual_book_option = "Enter a book manually"
+            book_choices = [manual_book_option] + reading_list_books
+            selected_book = st.selectbox(
+                "Book",
+                book_choices,
+                help="Choose a title from your Reading Log, or enter another book.",
+                key="new_quote_book_choice",
+            )
+            if selected_book == manual_book_option:
+                book_title = st.text_input("Book title", key="new_quote_book_title")
+            else:
+                book_title = selected_book
+
+            author = st.text_input("Author", key="new_quote_author")
+            quote_text = st.text_area(
+                "Quote",
+                height=120,
+                placeholder="Write or paste the passage you want to remember...",
+                key="new_quote_text",
+            )
+            page_number = st.text_input(
+                "Page or location",
+                placeholder="For example: page 42 or Chapter 3",
+                key="new_quote_page",
+            )
+            tags_text = st.text_input(
+                "Tags (comma-separated)",
+                placeholder="faith, patience, identity",
+                key="new_quote_tags",
+            )
+            reflection = st.text_area(
+                "My reflection or how I will apply this",
+                height=90,
+                key="new_quote_reflection",
+            )
+            is_favorite = st.checkbox("Add to favourites", key="new_quote_favorite")
+            save_quote = st.form_submit_button("Save quote")
+
+        if save_quote:
+            if not str(book_title).strip():
+                st.error("Enter or select the book title.")
+            elif not quote_text.strip():
+                st.error("Enter the quote you want to save.")
+            else:
+                payload = {
+                    "quote": quote_text.strip(),
+                    "book_title": str(book_title).strip(),
+                    "author": author.strip(),
+                    "page_number": page_number.strip(),
+                    "tags": [
+                        tag.strip()
+                        for tag in tags_text.split(",")
+                        if tag.strip()
+                    ],
+                    "reflection": reflection.strip(),
+                    "is_favorite": is_favorite,
+                }
+                response = api_post("/book-quotes", payload)
+                if response and response.status_code in [200, 201]:
+                    st.session_state.quote_spotlight_id = response.json().get("id")
+                    st.session_state.quote_spotlight_visible = True
+                    st.success("Quote saved. It can now appear in your quote spotlight.")
+                    st.rerun()
+                else:
+                    error = response.text if response else "No response from API"
+                    st.error(f"Could not save the quote: {error}")
+
+    quotes = get_book_quotes()
+    if not quotes:
+        st.info("Your quote library is empty. Save a quote above to get started.")
+        return
+
+    favorite_count = sum(1 for quote in quotes if quote.get("is_favorite"))
+    represented_books = len({quote.get("book_title", "") for quote in quotes})
+    metric1, metric2, metric3 = st.columns(3)
+    with metric1:
+        st.metric("Saved quotes", len(quotes))
+    with metric2:
+        st.metric("Favourite quotes", favorite_count)
+    with metric3:
+        st.metric("Books represented", represented_books)
+
+    st.markdown("### Your quote library")
+    filter_col1, filter_col2, filter_col3 = st.columns([3, 2, 1])
+    with filter_col1:
+        search_text = st.text_input(
+            "Search quotes, books, tags, or reflections",
+            key="book_quote_search",
+        ).strip().casefold()
+    with filter_col2:
+        book_filter_options = ["All books"] + sorted(
+            {quote.get("book_title", "") for quote in quotes if quote.get("book_title")},
+            key=str.casefold,
+        )
+        book_filter = st.selectbox(
+            "Filter by book",
+            book_filter_options,
+            key="book_quote_book_filter",
+        )
+    with filter_col3:
+        favorites_only = st.checkbox("Favourites only", key="book_quote_favorites_only")
+
+    filtered_quotes = []
+    for quote in quotes:
+        searchable = " ".join(
+            [
+                quote.get("quote", ""),
+                quote.get("book_title", ""),
+                quote.get("author", ""),
+                quote.get("reflection", ""),
+                " ".join(quote.get("tags") or []),
+            ]
+        ).casefold()
+        if search_text and search_text not in searchable:
+            continue
+        if book_filter != "All books" and quote.get("book_title") != book_filter:
+            continue
+        if favorites_only and not quote.get("is_favorite"):
+            continue
+        filtered_quotes.append(quote)
+
+    if not filtered_quotes:
+        st.info("No saved quotes match these filters.")
+
+    for quote in filtered_quotes:
+        quote_id = int(quote["id"])
+        favorite_mark = "⭐ " if quote.get("is_favorite") else ""
+        title = quote.get("book_title", "Untitled book")
+        quote_preview = " ".join(quote.get("quote", "").split())
+        if len(quote_preview) > 72:
+            quote_preview = quote_preview[:69] + "..."
+        with st.expander(f"{favorite_mark}{title} · “{quote_preview}”"):
+            quote_text_safe = escape(str(quote.get("quote", "")))
+            st.markdown(
+                f"<blockquote>{quote_text_safe}</blockquote>",
+                unsafe_allow_html=True,
+            )
+            source_parts = [
+                str(part)
+                for part in (
+                    quote.get("author", ""),
+                    f"Page/location {quote.get('page_number')}"
+                    if quote.get("page_number")
+                    else "",
+                )
+                if part
+            ]
+            if source_parts:
+                st.caption(" · ".join(source_parts))
+            tags = quote.get("tags") or []
+            if tags:
+                st.caption("Tags: " + ", ".join(str(tag) for tag in tags))
+            if quote.get("reflection"):
+                st.markdown("**My reflection / application**")
+                st.write(quote["reflection"])
+
+            with st.form(f"edit_book_quote_{quote_id}"):
+                edited_book = st.text_input(
+                    "Book title",
+                    value=quote.get("book_title", ""),
+                    key=f"edit_quote_book_{quote_id}",
+                )
+                edited_author = st.text_input(
+                    "Author",
+                    value=quote.get("author", ""),
+                    key=f"edit_quote_author_{quote_id}",
+                )
+                edited_quote = st.text_area(
+                    "Quote",
+                    value=quote.get("quote", ""),
+                    height=100,
+                    key=f"edit_quote_text_{quote_id}",
+                )
+                edited_page = st.text_input(
+                    "Page or location",
+                    value=quote.get("page_number", ""),
+                    key=f"edit_quote_page_{quote_id}",
+                )
+                edited_tags = st.text_input(
+                    "Tags (comma-separated)",
+                    value=", ".join(quote.get("tags") or []),
+                    key=f"edit_quote_tags_{quote_id}",
+                )
+                edited_reflection = st.text_area(
+                    "My reflection or application",
+                    value=quote.get("reflection", ""),
+                    key=f"edit_quote_reflection_{quote_id}",
+                )
+                edited_favorite = st.checkbox(
+                    "Favourite",
+                    value=bool(quote.get("is_favorite")),
+                    key=f"edit_quote_favorite_{quote_id}",
+                )
+                save_quote_changes = st.form_submit_button("Save changes")
+
+            if save_quote_changes:
+                if not edited_book.strip() or not edited_quote.strip():
+                    st.error("Book title and quote text are required.")
+                else:
+                    quote.update(
+                        {
+                            "book_title": edited_book.strip(),
+                            "author": edited_author.strip(),
+                            "quote": edited_quote.strip(),
+                            "page_number": edited_page.strip(),
+                            "tags": [
+                                tag.strip()
+                                for tag in edited_tags.split(",")
+                                if tag.strip()
+                            ],
+                            "reflection": edited_reflection.strip(),
+                            "is_favorite": edited_favorite,
+                        }
+                    )
+                    save_book_quote(quote, "Quote updated.")
+
+            confirm_delete = st.checkbox(
+                "Confirm I want to delete this quote",
+                key=f"confirm_delete_quote_{quote_id}",
+            )
+            if st.button(
+                "Delete quote",
+                key=f"delete_book_quote_{quote_id}",
+                disabled=not confirm_delete,
+            ):
+                response = api_delete(f"/book-quotes/{quote_id}")
+                if response and response.status_code == 200:
+                    if st.session_state.get("quote_spotlight_id") == quote_id:
+                        st.session_state.quote_spotlight_id = None
+                    st.success("Quote deleted.")
+                    st.rerun()
+                else:
+                    error = response.text if response else "No response from API"
+                    st.error(f"Could not delete the quote: {error}")
+
+
 def user_management_page():
     st.subheader("User Management")
 
@@ -1692,7 +2093,8 @@ def audit_logs_page():
 if not st.session_state.logged_in:
     login_page()
 else:
-    sidebar()
+    spotlight_quote = sidebar()
+    render_floating_quote(spotlight_quote)
 
     if st.session_state.page == "Dashboard":
         dashboard_page()
@@ -1702,6 +2104,8 @@ else:
         create_task_page()
     elif st.session_state.page == "Personal Development":
         personal_development_page()
+    elif st.session_state.page == "Book Quotes":
+        book_quotes_page()
     elif st.session_state.page == "User Management":
         user_management_page()
     elif st.session_state.page == "Audit Logs":

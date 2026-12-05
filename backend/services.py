@@ -639,3 +639,83 @@ def update_personal_development_plan(
         details=f"Personal development plan updated for {plan.year}: {plan.theme}",
     )
     return plan
+
+
+# =========================
+# BOOK QUOTES
+# =========================
+def get_book_quotes(db: Session, owner_id: int):
+    return (
+        db.query(models.BookQuote)
+        .filter(models.BookQuote.owner_id == owner_id)
+        .order_by(models.BookQuote.created_at.desc(), models.BookQuote.id.desc())
+        .all()
+    )
+
+
+def get_book_quote(db: Session, quote_id: int, owner_id: int):
+    return (
+        db.query(models.BookQuote)
+        .filter(
+            models.BookQuote.id == quote_id,
+            models.BookQuote.owner_id == owner_id,
+        )
+        .first()
+    )
+
+
+def create_book_quote(db: Session, owner_id: int, quote_data: dict):
+    quote = models.BookQuote(owner_id=owner_id, **quote_data)
+    db.add(quote)
+    db.commit()
+    db.refresh(quote)
+
+    create_audit_log(
+        db=db,
+        user_id=owner_id,
+        action="BOOK_QUOTE_CREATED",
+        details="A book quote was saved.",
+    )
+    return quote
+
+
+def update_book_quote(
+    db: Session,
+    quote_id: int,
+    owner_id: int,
+    quote_data: dict,
+):
+    quote = get_book_quote(db, quote_id, owner_id)
+    if not quote:
+        return None
+
+    for field, value in quote_data.items():
+        setattr(quote, field, value)
+    quote.updated_at = func.now()
+    db.commit()
+    db.refresh(quote)
+
+    create_audit_log(
+        db=db,
+        user_id=owner_id,
+        action="BOOK_QUOTE_UPDATED",
+        details="A saved book quote was updated.",
+    )
+    return quote
+
+
+def delete_book_quote(db: Session, quote_id: int, owner_id: int):
+    quote = get_book_quote(db, quote_id, owner_id)
+    if not quote:
+        return False
+
+    db.delete(quote)
+    db.commit()
+
+    create_audit_log(
+        db=db,
+        user_id=owner_id,
+        action="BOOK_QUOTE_DELETED",
+        details="A saved book quote was deleted.",
+    )
+    return True

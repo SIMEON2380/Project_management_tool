@@ -77,6 +77,16 @@ class PersonalDevelopmentPlanPayload(BaseModel):
     goals: list[dict] = Field(default_factory=list)
 
 
+class BookQuotePayload(BaseModel):
+    quote: str
+    book_title: str
+    author: str = ""
+    page_number: str = ""
+    tags: list[str] = Field(default_factory=list)
+    reflection: str = ""
+    is_favorite: bool = False
+
+
 # =========================
 # HEALTH
 # =========================
@@ -513,6 +523,93 @@ def update_personal_development_plan(
 
 
 # =========================
+# BOOK QUOTES
+# =========================
+@app.get("/book-quotes")
+def list_book_quotes(
+    current_user: dict = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    quotes = services.get_book_quotes(db=db, owner_id=current_user["user_id"])
+    return [book_quote_response(quote) for quote in quotes]
+
+
+@app.post("/book-quotes")
+def create_book_quote(
+    payload: BookQuotePayload,
+    current_user: dict = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not payload.quote.strip():
+        raise HTTPException(status_code=422, detail="Quote text is required.")
+    if not payload.book_title.strip():
+        raise HTTPException(status_code=422, detail="Book title is required.")
+
+    quote_data = payload.dict()
+    quote_data["quote"] = payload.quote.strip()
+    quote_data["book_title"] = payload.book_title.strip()
+    quote_data["author"] = payload.author.strip()
+    quote_data["page_number"] = payload.page_number.strip()
+    quote_data["tags"] = [tag.strip() for tag in payload.tags if tag.strip()]
+    quote_data["reflection"] = payload.reflection.strip()
+
+    quote = services.create_book_quote(
+        db=db,
+        owner_id=current_user["user_id"],
+        quote_data=quote_data,
+    )
+    return book_quote_response(quote)
+
+
+@app.put("/book-quotes/{quote_id}")
+def update_book_quote(
+    quote_id: int,
+    payload: BookQuotePayload,
+    current_user: dict = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not payload.quote.strip() or not payload.book_title.strip():
+        raise HTTPException(
+            status_code=422,
+            detail="Quote text and book title are required.",
+        )
+
+    quote_data = payload.dict()
+    quote_data["quote"] = payload.quote.strip()
+    quote_data["book_title"] = payload.book_title.strip()
+    quote_data["author"] = payload.author.strip()
+    quote_data["page_number"] = payload.page_number.strip()
+    quote_data["tags"] = [tag.strip() for tag in payload.tags if tag.strip()]
+    quote_data["reflection"] = payload.reflection.strip()
+
+    quote = services.update_book_quote(
+        db=db,
+        quote_id=quote_id,
+        owner_id=current_user["user_id"],
+        quote_data=quote_data,
+    )
+    if not quote:
+        raise HTTPException(status_code=404, detail="Book quote not found.")
+    return book_quote_response(quote)
+
+
+@app.delete("/book-quotes/{quote_id}")
+def delete_book_quote(
+    quote_id: int,
+    current_user: dict = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    deleted = services.delete_book_quote(
+        db=db,
+        quote_id=quote_id,
+        owner_id=current_user["user_id"],
+    )
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Book quote not found.")
+    return {"message": "Book quote deleted."}
+
+
+# =========================
 # RESPONSE HELPERS
 # =========================
 def personal_development_plan_response(plan):
@@ -534,6 +631,22 @@ def personal_development_plan_response(plan):
         "goals": plan.goals or [],
         "created_at": str(plan.created_at) if plan.created_at else None,
         "updated_at": str(plan.updated_at) if plan.updated_at else None,
+    }
+
+
+def book_quote_response(quote):
+    return {
+        "id": quote.id,
+        "owner_id": quote.owner_id,
+        "quote": quote.quote,
+        "book_title": quote.book_title,
+        "author": quote.author or "",
+        "page_number": quote.page_number or "",
+        "tags": quote.tags or [],
+        "reflection": quote.reflection or "",
+        "is_favorite": bool(quote.is_favorite),
+        "created_at": str(quote.created_at) if quote.created_at else None,
+        "updated_at": str(quote.updated_at) if quote.updated_at else None,
     }
 
 
